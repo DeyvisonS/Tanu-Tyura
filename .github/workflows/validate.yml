@@ -6,6 +6,7 @@ on:
       - main
       - "feature/atividades-supabase-offline"
       - "feature/progresso-modulos"
+      - "revisao-integracao-figma"
   pull_request:
     branches:
       - main
