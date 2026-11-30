@@ -143,7 +143,7 @@ Consulte a [documentação detalhada do banco de dados](docs/banco-de-dados.md).
 O funcionamento offline combina três mecanismos:
 
 - **Pré-carregamento global:** durante a inicialização online, a aplicação consulta módulos, palavras, atividades e questões e prepara automaticamente o conteúdo local.
-- **IndexedDB:** mantém os stores `modules`, `words`, `activities`, `questions` e `attempts`, além dos registros locais de palavras visualizadas. O conjunto público esperado é de cinco módulos, 43 palavras, três atividades e 15 questões. O progresso individual é associado ao usuário e sincronizado com `public.palavras_visualizadas` quando há sessão válida.
+- **IndexedDB:** utiliza o banco `tanu-tyura-offline` (versão 3), com os stores `modules`, `words`, `activities`, `questions`, `attempts` e `wordViews`. O conjunto público esperado é de cinco módulos, 43 palavras, três atividades e 15 questões. O progresso individual é associado ao usuário e sincronizado com `public.palavras_visualizadas` quando há sessão válida.
 - **Service Worker:** mantém o shell e os recursos estáticos permitidos em cache para permitir a reabertura da aplicação após a preparação inicial.
 
 Quando uma atividade é finalizada sem conexão, as respostas são armazenadas localmente com um UUID e permanecem pendentes. Ao retornar a conexão, a aplicação verifica a sessão e envia as respostas à função `public.corrigir_atividade()`. A pontuação definitiva só é apresentada após a confirmação do servidor.
