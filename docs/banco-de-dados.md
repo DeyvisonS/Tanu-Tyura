@@ -244,12 +244,19 @@ O versionamento da estrutura e dos dados iniciais no GitHub contribui para a doc
 
 ## 7. Revisão de segurança do banco remoto
 
-Na revisão de 30 de novembro de 2026, o acesso direto a `public.resultados` foi restringido por migração: os privilégios foram revogados de `anon` e `authenticated`, e somente `SELECT` foi concedido a `authenticated`. A política RLS existente continua limitando as linhas ao usuário identificado por `auth.uid()`. A função `public.corrigir_atividade()` continua executável por `authenticated` e `service_role`, não por `anon` nem por `PUBLIC`.
+Na revisão de 30 de novembro de 2026, os privilégios diretos foram reduzidos conforme o uso observado no front-end:
+
+- `public.resultados`: `anon` não possui privilégios; `authenticated` possui somente `SELECT`, limitado pela política RLS aos resultados do próprio usuário. A gravação continua exclusivamente pela RPC `public.corrigir_atividade()`.
+- As sequências `resultados_id_seq`, `modulos_id_seq`, `palavras_id_seq`, `atividades_id_seq` e `questoes_id_seq` não concedem privilégios a `anon` nem a `authenticated`.
+- As tabelas de catálogo `modulos`, `palavras`, `atividades` e `questoes` concedem somente `SELECT` aos papéis `anon` e `authenticated`, mantendo as políticas de leitura dos conteúdos ativos.
+- `public.usuarios` não concede acesso a `anon`. O papel `authenticated` possui somente `SELECT` e `UPDATE`, limitados ao próprio perfil pelas políticas RLS. A criação do perfil permanece no gatilho de Auth.
+
+A função `public.corrigir_atividade()` continua executável por `authenticated` e `service_role`, não por `anon` nem por `PUBLIC`. O uso de `SECURITY DEFINER` é intencional porque a função precisa ler `private.gabaritos` e gravar em `resultados`. Ela valida a identidade com `auth.uid()`, valida os dados recebidos e mantém `search_path` vazio. Não revogar sua execução sem substituir e testar o fluxo de correção.
 
 O Security Advisor ainda apresenta três achados que exigem interpretação:
 
 - `private.gabaritos` tem RLS habilitado sem políticas. Isso é intencional enquanto o esquema permanecer privado e sem grants aos papéis públicos; a função de correção acessa os gabaritos no servidor.
-- `corrigir_atividade()` é uma função `SECURITY DEFINER` executável por usuários autenticados. Essa execução é necessária ao fluxo de atividades; a função verifica `auth.uid()`, valida os dados recebidos e usa `search_path` vazio. Não revogar a execução sem substituir o fluxo de correção.
+- `corrigir_atividade()` é uma função `SECURITY DEFINER` executável por usuários autenticados. Essa execução é necessária ao fluxo de atividades e está protegida pelas validações internas descritas acima.
 - A proteção contra senhas vazadas está desabilitada. A organização deste projeto está no plano Free; a documentação atual do Supabase informa que esse recurso está disponível nos planos Pro e superiores, portanto sua habilitação exige mudança de plano.
 
-O histórico remoto de migrações foi consultado e contém a versão inicial `20261017001524` e a migração de privilégios `20261130013305`. As migrações antigas `20261115010000` e `20261130100006` ainda precisam de reconciliação controlada: o esquema correspondente já existe no banco, portanto não devem ser executadas novamente. Não realizar `db push` ou reset antes dessa reconciliação.
+O histórico remoto de migrações contém a versão inicial `20261017001524` e as quatro migrações de privilégios `20261130013305`, `20261130013439`, `20261130013557` e `20261130013608`. As migrações antigas `20261115010000` e `20261130100006` ainda precisam de reconciliação controlada: o esquema correspondente já existe no banco, portanto não devem ser executadas novamente. Não realizar `db push` ou reset antes dessa reconciliação.
