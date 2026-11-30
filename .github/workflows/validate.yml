@@ -36,7 +36,7 @@ jobs:
         run: pnpm exec tsc --noEmit
 
       - name: Preparar IndexedDB para testes no Node.js
-        run: pnpm add --no-save fake-indexeddb@6.2.4
+        run: npm install --no-save --package-lock=false --ignore-scripts fake-indexeddb@6.2.4
 
       - name: Executar testes de progresso offline
         run: node --experimental-strip-types --test tests/*.test.ts
