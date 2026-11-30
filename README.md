@@ -92,7 +92,8 @@ Tanu-Tyura/
 ├── docs/
 │   └── banco-de-dados.md
 ├── tests/
-│   └── offlineProgress.test.ts
+│   ├── offlineProgress.test.ts
+│   └── offlinePersistence.test.ts
 ├── public/
 │   └── sw.js
 ├── src/
@@ -222,7 +223,7 @@ Com Node.js 22, execute os testes de progresso e conteúdo offline:
 node --experimental-strip-types --test tests/*.test.ts
 ```
 
-A automação do GitHub Actions executa esse mesmo conjunto de testes antes do build.
+A automação do GitHub Actions prepara o IndexedDB simulado no Node.js, executa esse mesmo conjunto de testes e gera o build de produção.
 
 ## Segurança
 
@@ -240,8 +241,9 @@ O repositório possui uma automação do GitHub Actions que instala as dependên
 
 Durante o desenvolvimento, foram relatadas as seguintes verificações:
 
-- A automação do GitHub Actions verifica os tipos TypeScript, executa `tests/*.test.ts` e gera o build de produção.
-- Os testes automatizados atuais cobrem a integridade do catálogo de aprendizagem, a quantidade e estrutura das atividades e o cálculo de módulos concluídos a partir das palavras visualizadas.
+- A automação do GitHub Actions verifica os tipos TypeScript, executa `tests/*.test.ts` e gera o build de produção. A execução mais recente na branch `feature/progresso-modulos` concluiu essas etapas com sucesso.
+- `offlineProgress.test.ts` cobre a integridade do catálogo de aprendizagem, a quantidade e estrutura das atividades e o cálculo de módulos concluídos a partir das palavras visualizadas.
+- `offlinePersistence.test.ts` cobre a persistência de tentativas e palavras visualizadas no IndexedDB, o isolamento por usuário, a prevenção de duplicidade por UUID, a recuperação de tentativas pendentes após falha de sincronização e a preservação do progresso ao atualizar o catálogo offline.
 - Foram relatados testes manuais no preview para correção das atividades, pré-carregamento em Chromium, persistência em IndexedDB e registro do Service Worker.
 
 A validação ponta a ponta da versão sincronizada com o GitHub deve continuar, especialmente a reabertura offline após uma atualização completa e a sincronização autenticada das tentativas.
