@@ -118,7 +118,7 @@ A pendência de controle identificada anteriormente é o registro da migração 
 
 ### Revisão de privilégios de resultados (30/11/2026)
 
-Foi aplicada ao projeto remoto a migração `20261130013305_restrict_resultados_client_privileges`. Ela revoga os privilégios diretos de `anon` e `authenticated` em `public.resultados` e concede apenas `SELECT` a `authenticated`. A política RLS já existente continua limitando a consulta aos resultados do próprio usuário. A função `public.corrigir_atividade()` continua sendo o único caminho utilizado pelo front-end para gravar pontuações.
+Foram aplicadas ao projeto remoto as migrações `20261130013305_restrict_resultados_client_privileges` e `20261130013500_restrict_resultados_sequence_privileges`. Elas revogam os privilégios diretos de `anon` e `authenticated` em `public.resultados` e na sequência `resultados_id_seq`, concedendo apenas `SELECT` na tabela a `authenticated`. A política RLS já existente continua limitando a consulta aos resultados do próprio usuário. A função `public.corrigir_atividade()` continua sendo o único caminho utilizado pelo front-end para gravar pontuações.
 
 A função permanece `SECURITY DEFINER` e executável por `authenticated` de forma intencional, pois precisa consultar `private.gabaritos` e gravar em `resultados` sem expor o gabarito ao navegador. Ela valida a identidade com `auth.uid()` e mantém `search_path` vazio. Não revogue sua execução sem implementar e testar um mecanismo substituto.
 
