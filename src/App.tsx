@@ -2454,6 +2454,21 @@ export default function App() {
 
       const synchronizedResults: Array<{ title: string; correct: number; total: number }> = [];
       for (const attempt of pendingAttempts) {
+        // A sessão pode mudar enquanto a fila está sendo processada (logout/login em outra aba).
+        // Nunca envie uma tentativa local sob a identidade de outro usuário.
+        const { data: currentSessionData, error: currentSessionError } = await supabase.auth.getSession();
+        if (
+          currentSessionError
+          || currentSessionData.session?.user.id !== session.user.id
+          || attempt.usuario_id !== session.user.id
+        ) {
+          if (currentSessionError) {
+            logSupabaseError("Sessão alterada durante sincronização", currentSessionError);
+          }
+          setAppError("A sessão mudou. As tentativas restantes continuam salvas neste dispositivo.");
+          break;
+        }
+
         const { result: synchronizedResult, error } = await correctStoredAttempt(attempt);
 
         if (error) {
