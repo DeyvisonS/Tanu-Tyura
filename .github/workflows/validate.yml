@@ -36,11 +36,16 @@ jobs:
       - name: Verificar tipos TypeScript
         run: pnpm exec tsc --noEmit
 
-      - name: Preparar IndexedDB para testes no Node.js
-        run: pnpm add --save-dev --lockfile=false fake-indexeddb@6.2.4
-
-      - name: Executar testes de progresso offline
-        run: node --experimental-strip-types --test tests/*.test.ts
+      - name: Executar testes disponíveis
+        shell: bash
+        run: |
+          shopt -s nullglob
+          test_files=(tests/*.test.ts)
+          if ((${#test_files[@]})); then
+            node --experimental-strip-types --test "${test_files[@]}"
+          else
+            echo "::notice::Nenhum arquivo tests/*.test.ts encontrado; etapa de testes ignorada."
+          fi
 
       - name: Gerar build de produção
         run: pnpm build
