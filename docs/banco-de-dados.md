@@ -186,6 +186,8 @@ As políticas de perfil permitem consultar e atualizar o próprio registro, alé
 
 A tabela `private.gabaritos` permanece sem acesso direto concedido aos papéis públicos da aplicação. A validação das respostas é realizada pela função `public.corrigir_atividade()`, criada com `SECURITY DEFINER`, `search_path` vazio e permissão de execução concedida somente ao papel `authenticated`. A função identifica o usuário por meio de `auth.uid()`, consulta os gabaritos no esquema privado, calcula os acertos e registra o resultado. O identificador `tentativa_uuid` permite reconhecer uma tentativa já processada e evitar gravações duplicadas. A função precisa permanecer executável por `authenticated`, pois é o mecanismo de correção utilizado pelo front-end; seu uso de `SECURITY DEFINER` é intencional e exige manutenção das validações internas e do `search_path` vazio.
 
+As tabelas de catálogo (`modulos`, `palavras`, `atividades` e `questoes`) agora concedem somente `SELECT` aos papéis `anon` e `authenticated`, mantendo as políticas de leitura dos conteúdos ativos. A tabela `usuarios` não concede acesso a `anon`; usuários autenticados podem somente consultar e atualizar o próprio perfil. A criação do perfil continua a cargo do gatilho de Auth.
+
 As credenciais e chaves secretas devem permanecer fora do código-fonte publicado no GitHub e não devem ser expostas no front-end.
 
 ## 6. Funcionamento offline e sincronização
@@ -248,6 +250,6 @@ O Security Advisor ainda apresenta três achados que exigem interpretação:
 
 - `private.gabaritos` tem RLS habilitado sem políticas. Isso é intencional enquanto o esquema permanecer privado e sem grants aos papéis públicos; a função de correção acessa os gabaritos no servidor.
 - `corrigir_atividade()` é uma função `SECURITY DEFINER` executável por usuários autenticados. Essa execução é necessária ao fluxo de atividades; a função verifica `auth.uid()`, valida os dados recebidos e usa `search_path` vazio. Não revogar a execução sem substituir o fluxo de correção.
-- A proteção contra senhas vazadas está desabilitada. A documentação atual do Supabase informa que esse recurso está disponível nos planos Pro e superiores e deve ser habilitado nas configurações de Auth quando o plano permitir.
+- A proteção contra senhas vazadas está desabilitada. A organização deste projeto está no plano Free; a documentação atual do Supabase informa que esse recurso está disponível nos planos Pro e superiores, portanto sua habilitação exige mudança de plano.
 
 O histórico remoto de migrações foi consultado e contém a versão inicial `20261017001524` e a migração de privilégios `20261130013305`. As migrações antigas `20261115010000` e `20261130100006` ainda precisam de reconciliação controlada: o esquema correspondente já existe no banco, portanto não devem ser executadas novamente. Não realizar `db push` ou reset antes dessa reconciliação.
