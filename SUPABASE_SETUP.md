@@ -116,10 +116,19 @@ A pendência de controle identificada anteriormente é o registro da migração 
 - [README do projeto](README.md)
 
 
-### Revisão de privilégios de resultados (30/11/2026)
+### Revisão de privilégios do banco (30/11/2026)
 
-Foram aplicadas ao projeto remoto as migrações `20261130013305_restrict_resultados_client_privileges`, `20261130013439_restrict_resultados_sequence_privileges`, `20261130013557_restrict_learning_catalog_client_privileges` e `20261130013608_restrict_user_profile_client_privileges`. Elas revogam os privilégios diretos de `anon` e `authenticated` em `public.resultados` e na sequência `resultados_id_seq`, concedendo apenas `SELECT` na tabela a `authenticated`. A política RLS já existente continua limitando a consulta aos resultados do próprio usuário. A função `public.corrigir_atividade()` continua sendo o único caminho utilizado pelo front-end para gravar pontuações.
+Foram aplicadas ao projeto remoto as migrações:
 
-A função permanece `SECURITY DEFINER` e executável por `authenticated` de forma intencional, pois precisa consultar `private.gabaritos` e gravar em `resultados` sem expor o gabarito ao navegador. Ela valida a identidade com `auth.uid()` e mantém `search_path` vazio. Não revogue sua execução sem implementar e testar um mecanismo substituto.
+- `20261130013305_restrict_resultados_client_privileges`
+- `20261130013439_restrict_resultados_sequence_privileges`
+- `20261130013557_restrict_learning_catalog_client_privileges`
+- `20261130013608_restrict_user_profile_client_privileges`
+
+As tabelas de catálogo (`modulos`, `palavras`, `atividades` e `questoes`) concedem somente `SELECT` aos papéis `anon` e `authenticated`. A tabela `resultados` não concede privilégios a `anon`; `authenticated` possui somente `SELECT`, limitado pela política RLS ao próprio usuário. A sequência de resultados não é acessível aos clientes. A tabela `usuarios` não concede privilégios a `anon`; usuários autenticados podem consultar e atualizar apenas o próprio perfil. O perfil continua sendo criado pelo gatilho de Auth.
+
+A função `public.corrigir_atividade()` permanece `SECURITY DEFINER` e executável por `authenticated` de forma intencional, pois precisa consultar `private.gabaritos` e gravar em `resultados` sem expor o gabarito ao navegador. Ela valida a identidade com `auth.uid()` e mantém `search_path` vazio. Não revogue sua execução sem implementar e testar um mecanismo substituto.
 
 A proteção de senhas vazadas permanece desabilitada. A organização do projeto está no plano Free e a documentação oficial informa que o recurso exige plano Pro ou superior. Consulte [Password security](https://supabase.com/docs/guides/auth/password-security).
+
+
