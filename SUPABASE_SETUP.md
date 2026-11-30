@@ -54,10 +54,13 @@ As migrações estão versionadas em ordem cronológica:
 
 1. `supabase/migrations/20261017001524_remote_schema.sql`: registra a estrutura inicial do banco, incluindo tabelas, relacionamentos, funções e políticas.
 2. `supabase/migrations/20261115010000_activity_correction_and_offline.sql`: registra a coluna UUID de tentativa, o índice único e a função segura `public.corrigir_atividade()`.
+3. `supabase/migrations/20261130100006_track_palavras_visualizadas.sql`: documenta a tabela `public.palavras_visualizadas`, com chave primária composta, relacionamentos, índice e políticas RLS para o progresso individual.
 
 Em um **ambiente novo e separado**, as migrações devem ser aplicadas na ordem indicada, utilizando um fluxo controlado com Supabase CLI e conferindo o projeto conectado antes de qualquer operação.
 
 ### Atenção ao projeto remoto atualmente utilizado
+
+A tabela `public.palavras_visualizadas` já existe no projeto remoto utilizado pela aplicação e sua estrutura e políticas RLS foram conferidas. A terceira migração foi adicionada ao repositório para documentar essa estrutura. Antes de executar qualquer `db push`, confira o histórico de migrações e o estado do esquema remoto; não aplique cegamente um arquivo que descreve uma tabela já existente.
 
 No projeto remoto atual, as alterações da segunda migração já estão presentes no esquema do banco e foram verificadas no SQL Editor. Entretanto, na conferência realizada em 16 de novembro de 2026, a versão `20261115010000` ainda não aparecia no histórico `supabase_migrations.schema_migrations`.
 
@@ -105,7 +108,7 @@ Em 16 de novembro de 2026, foram conferidos no banco remoto:
 - Permissão de execução para `authenticated`.
 - Ausência de permissão de execução para `anon`.
 
-A única pendência de controle identificada é o registro da migração `20261115010000` no histórico de migrações, conforme descrito na seção 5.
+A pendência de controle identificada anteriormente é o registro da migração `20261115010000` no histórico de migrações. O registro da terceira migração também deve ser conferido antes de qualquer sincronização do histórico, sem executar novamente comandos SQL sobre estruturas já existentes.
 
 ## 9. Documentação relacionada
 
