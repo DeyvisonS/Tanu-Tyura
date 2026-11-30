@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -18,8 +19,6 @@ import {
 } from "../src/lib/offline.ts";
 
 test("persiste tentativas e palavras visualizadas por usuário, inclusive após reabrir o IndexedDB", async () => {
-  assert.ok(globalThis.indexedDB, "O Node.js 22 deve disponibilizar IndexedDB para os testes.");
-
   const userA = randomUUID();
   const userB = randomUUID();
   const attemptId = randomUUID();
