@@ -418,6 +418,27 @@ export const replaceAllOfflineContent = async (
 };
 
 
+/** Atomically replaces the activity list and its questions after the full set has been validated. */
+export const replaceCachedActivitiesAndQuestions = async (
+  activities: CachedActivity[],
+  questions: CachedQuestion[],
+) => {
+  const database = await openDatabase();
+  try {
+    const transaction = database.transaction(["activities", "questions"], "readwrite");
+    const completed = transactionToPromise(transaction);
+    const activityStore = transaction.objectStore("activities");
+    const questionStore = transaction.objectStore("questions");
+    activityStore.clear();
+    questionStore.clear();
+    activities.forEach((activity) => activityStore.put(activity));
+    questions.forEach((question) => questionStore.put(question));
+    await completed;
+  } finally {
+    database.close();
+  }
+};
+
 /** Atomically refreshes module and word cache without affecting activities, attempts or progress. */
 export const replaceCachedLearningContent = async (
   modules: CachedModule[],
