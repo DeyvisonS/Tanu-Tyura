@@ -18,7 +18,7 @@ const isMissingProgressTable = (error: ProgressError) => {
     || (mentionsProgressTable && message.includes("does not exist"));
 };
 
-export const syncWordProgress = async (userId: string): Promise<ProgressSyncResult> => {
+const syncWordProgressNow = async (userId: string): Promise<ProgressSyncResult> => {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError || !sessionData.session || sessionData.session.user.id !== userId) {
     return {
@@ -80,4 +80,28 @@ export const recordWordView = async (userId: string, wordId: number) => {
   const wordView = await saveWordView(userId, wordId);
   if (navigator.onLine) await syncWordProgress(userId);
   return wordView;
+};
+
+
+/**
+ * Serializes synchronization per user. Multiple word views can be recorded quickly;
+ * queued runs ensure a view saved during an earlier sync is included in the next one.
+ */
+const progressSyncQueues = new Map<string, Promise<ProgressSyncResult>>();
+
+export const syncWordProgress = (userId: string): Promise<ProgressSyncResult> => {
+  const previous = progressSyncQueues.get(userId) ?? Promise.resolve({
+    synchronized: 0,
+    unavailable: false,
+  });
+  const current = previous
+    .catch(() => ({ synchronized: 0, unavailable: false }))
+    .then(() => syncWordProgressNow(userId));
+
+  progressSyncQueues.set(userId, current);
+  return current.finally(() => {
+    if (progressSyncQueues.get(userId) === current) {
+      progressSyncQueues.delete(userId);
+    }
+  });
 };
