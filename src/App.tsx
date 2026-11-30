@@ -2321,21 +2321,32 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!active) return;
-      if (error) setLoginNotice("Não foi possível restaurar sua sessão. Entre novamente.");
-      setSession(data.session);
-      setScreen((current) => data.session && isAuthScreen(current) ? "home" : !data.session && !isAuthScreen(current) ? "login" : current);
-      setAuthReady(true);
-    });
+    let authEventReceived = false;
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
+      authEventReceived = true;
       setSession(nextSession);
       setScreen((current) => nextSession && isAuthScreen(current) ? "home" : !nextSession && !isAuthScreen(current) ? "login" : current);
       setAuthReady(true);
     });
+
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (!active || authEventReceived) return;
+        if (error) setLoginNotice("Não foi possível restaurar sua sessão. Entre novamente.");
+        setSession(data.session);
+        setScreen((current) => data.session && isAuthScreen(current) ? "home" : !data.session && !isAuthScreen(current) ? "login" : current);
+        setAuthReady(true);
+      })
+      .catch((error) => {
+        if (!active || authEventReceived) return;
+        console.error("[Tanu-Tyura] Falha ao restaurar sessão", error);
+        setLoginNotice("Não foi possível restaurar sua sessão. Entre novamente.");
+        setSession(null);
+        setScreen("login");
+        setAuthReady(true);
+      });
 
     return () => {
       active = false;
