@@ -1902,6 +1902,7 @@ const QuestionScreen = ({
   const [confirmed, setConfirmed] = useState(false);
   const [answers, setAnswers] = useState<Record<number, AnswerOption>>({});
   const [attemptId] = useState(() => crypto.randomUUID());
+  const submitLockRef = useRef(false);
   const level = levelDetails[activity.nivel].label;
 
   useEffect(() => {
@@ -1976,6 +1977,8 @@ const QuestionScreen = ({
   };
 
   const submitAnswers = async () => {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setIsSubmitting(true);
     setSubmitError("");
 
@@ -2006,7 +2009,7 @@ const QuestionScreen = ({
     };
 
     try {
-      await savePendingAttempt(attempt);
+      const storedAttempt = await savePendingAttempt(attempt);
       onPendingChange();
 
       if (!navigator.onLine) {
@@ -2014,16 +2017,16 @@ const QuestionScreen = ({
         return;
       }
 
-      const { result, error } = await correctStoredAttempt(attempt);
+      const { result, error } = await correctStoredAttempt(storedAttempt);
       if (error) {
         logSupabaseError("Falha na RPC corrigir_atividade", error);
-        await keepAttemptPending(attempt, error.message);
+        await keepAttemptPending(storedAttempt, error.message);
         onPendingChange();
         setSubmitError(getActivityCorrectionErrorMessage(error));
         return;
       }
 
-      await markAttemptSynced(attempt, result);
+      await markAttemptSynced(storedAttempt, result);
       onPendingChange();
       onFinish(result.acertos, result.total_questoes);
     } catch (error) {
@@ -2037,6 +2040,7 @@ const QuestionScreen = ({
       onPendingChange();
       setSubmitError(getActivityCorrectionErrorMessage(unexpectedError));
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
