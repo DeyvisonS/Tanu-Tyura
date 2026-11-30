@@ -2478,6 +2478,13 @@ export default function App() {
           continue;
         }
 
+        // Confirma novamente a identidade antes de alterar o estado local da tentativa.
+        const { data: confirmedSessionData, error: confirmedSessionError } = await supabase.auth.getSession();
+        if (confirmedSessionError || confirmedSessionData.session?.user.id !== attempt.usuario_id) {
+          setAppError("A sessão mudou durante a sincronização. A tentativa continua salva para conferência.");
+          break;
+        }
+
         await markAttemptSynced(attempt, synchronizedResult);
         synchronizedResults.push({
           title: attempt.atividade_titulo,
