@@ -159,7 +159,7 @@ A chave primária composta por `usuario_id` e `palavra_id` impede registros dupl
 
 A tabela possui RLS habilitado. As políticas permitem que usuários autenticados consultem e registrem somente as próprias visualizações, verificando `auth.uid() = usuario_id`. O front-end mantém registros pendentes no IndexedDB e os sincroniza com essa tabela quando existe uma sessão válida e conexão disponível.
 
-Na tabela `resultados`, o acesso direto foi reduzido ao mínimo necessário: `anon` não possui privilégios e `authenticated` possui somente `SELECT`, limitado pela política RLS aos resultados do próprio usuário. A gravação é feita exclusivamente pela função `public.corrigir_atividade()`.
+Na tabela `resultados`, o acesso direto foi reduzido ao mínimo necessário: `anon` não possui privilégios e `authenticated` possui somente `SELECT`, limitado pela política RLS aos resultados do próprio usuário. A gravação é feita exclusivamente pela função `public.corrigir_atividade()`. Os privilégios diretos sobre a sequência `resultados_id_seq` também foram revogados para `anon` e `authenticated`; somente o papel de serviço mantém acesso à sequência.
 ## 4. Relacionamentos entre as tabelas
 
 Os principais relacionamentos definidos são:
