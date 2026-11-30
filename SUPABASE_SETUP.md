@@ -62,7 +62,7 @@ Em um **ambiente novo e separado**, as migrações devem ser aplicadas na ordem 
 
 A tabela `public.palavras_visualizadas` já existe no projeto remoto utilizado pela aplicação e sua estrutura e políticas RLS foram conferidas. A terceira migração foi adicionada ao repositório para documentar essa estrutura. Antes de executar qualquer `db push`, confira o histórico de migrações e o estado do esquema remoto; não aplique cegamente um arquivo que descreve uma tabela já existente.
 
-No projeto remoto atual, as alterações da segunda migração já estão presentes no esquema do banco e foram verificadas no SQL Editor. Entretanto, na conferência realizada em 16 de novembro de 2026, a versão `20261115010000` ainda não aparecia no histórico `supabase_migrations.schema_migrations`.
+No projeto remoto atual, as alterações das migrações `20261115010000` e `20261130100006` já estão presentes no esquema do banco. Na conferência de 30 de novembro de 2026, o histórico remoto continha apenas `20261017001524` e a nova migração `20261130013305_restrict_resultados_client_privileges`; as versões `20261115010000` e `20261130100006` ainda não estavam registradas no histórico `supabase_migrations.schema_migrations`.
 
 Isso significa que o esquema já contém as alterações, mas o histórico de migrações ainda precisa ser regularizado. **Não execute `supabase db push`, não repita a migração SQL e não faça reset do banco remoto até concluir essa regularização.**
 
@@ -114,3 +114,12 @@ A pendência de controle identificada anteriormente é o registro da migração 
 
 - [Documentação do banco de dados](docs/banco-de-dados.md)
 - [README do projeto](README.md)
+
+
+### Revisão de privilégios de resultados (30/11/2026)
+
+Foi aplicada ao projeto remoto a migração `20261130013305_restrict_resultados_client_privileges`. Ela revoga os privilégios diretos de `anon` e `authenticated` em `public.resultados` e concede apenas `SELECT` a `authenticated`. A política RLS já existente continua limitando a consulta aos resultados do próprio usuário. A função `public.corrigir_atividade()` continua sendo o único caminho utilizado pelo front-end para gravar pontuações.
+
+A função permanece `SECURITY DEFINER` e executável por `authenticated` de forma intencional, pois precisa consultar `private.gabaritos` e gravar em `resultados` sem expor o gabarito ao navegador. Ela valida a identidade com `auth.uid()` e mantém `search_path` vazio. Não revogue sua execução sem implementar e testar um mecanismo substituto.
+
+A proteção de senhas vazadas permanece pendente de habilitação nas configurações de Auth do painel Supabase. A documentação oficial informa que o recurso exige plano Pro ou superior. Consulte [Password security](https://supabase.com/docs/guides/auth/password-security).
