@@ -29,10 +29,18 @@ export const hasCompleteLearningCatalog = (
     && modules.every((module) => words.some((word) => word.modulo_id === module.id));
 };
 
-const hasFourOptions = (question: CachedQuestion) =>
-  ["A", "B", "C", "D"].every(
-    (option) => typeof question.alternativas?.[option as keyof CachedQuestion["alternativas"]] === "string",
-  );
+const hasFourOptions = (question: CachedQuestion) => {
+  const options = question.alternativas;
+  return options !== null
+    && typeof options === "object"
+    && Object.keys(options).length === 4
+    && ["A", "B", "C", "D"].every(
+      (option) => typeof options[option as keyof CachedQuestion["alternativas"]] === "string"
+        && options[option as keyof CachedQuestion["alternativas"]].trim().length > 0,
+    )
+    && typeof question.enunciado === "string"
+    && question.enunciado.trim().length > 0;
+};
 
 export const summarizeOfflineContent = (
   modules: CachedModule[],
