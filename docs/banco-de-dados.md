@@ -158,6 +158,8 @@ Principais campos:
 A chave primária composta por `usuario_id` e `palavra_id` impede registros duplicados da mesma palavra para o mesmo usuário. As duas chaves estrangeiras utilizam exclusão em cascata. Um índice em `palavra_id` auxilia consultas relacionadas às palavras.
 
 A tabela possui RLS habilitado. As políticas permitem que usuários autenticados consultem e registrem somente as próprias visualizações, verificando `auth.uid() = usuario_id`. O front-end mantém registros pendentes no IndexedDB e os sincroniza com essa tabela quando existe uma sessão válida e conexão disponível.
+
+Na tabela `resultados`, o acesso direto foi reduzido ao mínimo necessário: `anon` não possui privilégios e `authenticated` possui somente `SELECT`, limitado pela política RLS aos resultados do próprio usuário. A gravação é feita exclusivamente pela função `public.corrigir_atividade()`.
 ## 4. Relacionamentos entre as tabelas
 
 Os principais relacionamentos definidos são:
@@ -182,7 +184,7 @@ Também foi habilitada a segurança em nível de linha (*Row Level Security — 
 
 As políticas de perfil permitem consultar e atualizar o próprio registro, além de inserir o perfil correspondente ao usuário autenticado. A tabela `palavras_visualizadas` também possui RLS, com políticas de consulta e inserção limitadas ao usuário identificado por `auth.uid()`. Para `resultados`, a consulta dos próprios registros é controlada por RLS. A gravação da pontuação ocorre por meio da função `public.corrigir_atividade()` com `SECURITY DEFINER`, após validação do usuário autenticado com `auth.uid()`; por isso, a interface não faz inserção direta na tabela.
 
-A tabela `private.gabaritos` permanece sem acesso direto concedido aos papéis públicos da aplicação. A validação das respostas é realizada pela função `public.corrigir_atividade()`, criada com `SECURITY DEFINER`, `search_path` vazio e permissão de execução concedida somente ao papel `authenticated`. A função identifica o usuário por meio de `auth.uid()`, consulta os gabaritos no esquema privado, calcula os acertos e registra o resultado. O identificador `tentativa_uuid` permite reconhecer uma tentativa já processada e evitar gravações duplicadas.
+A tabela `private.gabaritos` permanece sem acesso direto concedido aos papéis públicos da aplicação. A validação das respostas é realizada pela função `public.corrigir_atividade()`, criada com `SECURITY DEFINER`, `search_path` vazio e permissão de execução concedida somente ao papel `authenticated`. A função identifica o usuário por meio de `auth.uid()`, consulta os gabaritos no esquema privado, calcula os acertos e registra o resultado. O identificador `tentativa_uuid` permite reconhecer uma tentativa já processada e evitar gravações duplicadas. A função precisa permanecer executável por `authenticated`, pois é o mecanismo de correção utilizado pelo front-end; seu uso de `SECURITY DEFINER` é intencional e exige manutenção das validações internas e do `search_path` vazio.
 
 As credenciais e chaves secretas devem permanecer fora do código-fonte publicado no GitHub e não devem ser expostas no front-end.
 
@@ -236,3 +238,16 @@ Permanecem como etapas futuras a instalação como PWA, a estratégia de autoriz
 A estrutura do banco de dados do Tanu-Tyura foi organizada para separar os dados de perfil, os conteúdos linguísticos, as atividades, as questões e os resultados. O uso de um banco relacional permite representar as associações entre essas entidades e estabelecer restrições de integridade.
 
 O versionamento da estrutura e dos dados iniciais no GitHub contribui para a documentação e a manutenção do projeto, permitindo registrar alterações futuras e preparar a reprodução do banco em outro ambiente. A documentação deverá ser atualizada conforme as funcionalidades forem implementadas, testadas e validadas.
+
+
+## 7. Revisão de segurança do banco remoto
+
+Na revisão de 30 de novembro de 2026, o acesso direto a `public.resultados` foi restringido por migração: os privilégios foram revogados de `anon` e `authenticated`, e somente `SELECT` foi concedido a `authenticated`. A política RLS existente continua limitando as linhas ao usuário identificado por `auth.uid()`. A função `public.corrigir_atividade()` continua executável por `authenticated` e `service_role`, não por `anon` nem por `PUBLIC`.
+
+O Security Advisor ainda apresenta três achados que exigem interpretação:
+
+- `private.gabaritos` tem RLS habilitado sem políticas. Isso é intencional enquanto o esquema permanecer privado e sem grants aos papéis públicos; a função de correção acessa os gabaritos no servidor.
+- `corrigir_atividade()` é uma função `SECURITY DEFINER` executável por usuários autenticados. Essa execução é necessária ao fluxo de atividades; a função verifica `auth.uid()`, valida os dados recebidos e usa `search_path` vazio. Não revogar a execução sem substituir o fluxo de correção.
+- A proteção contra senhas vazadas está desabilitada. A documentação atual do Supabase informa que esse recurso está disponível nos planos Pro e superiores e deve ser habilitado nas configurações de Auth quando o plano permitir.
+
+O histórico remoto de migrações foi consultado e contém a versão inicial `20261017001524` e a migração de privilégios `20261130013305`. As migrações antigas `20261115010000` e `20261130100006` ainda precisam de reconciliação controlada: o esquema correspondente já existe no banco, portanto não devem ser executadas novamente. Não realizar `db push` ou reset antes dessa reconciliação.
