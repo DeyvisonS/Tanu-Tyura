@@ -154,6 +154,40 @@ export const cacheQuestions = async (questions: CachedQuestion[]) => {
   database.close();
 };
 
+/** Replaces only one activity's cached questions, removing obsolete question IDs atomically. */
+export const replaceCachedQuestionsForActivity = async (
+  activityId: number,
+  questions: CachedQuestion[],
+) => {
+  const database = await openDatabase();
+  try {
+    const transaction = database.transaction("questions", "readwrite");
+    const completed = transactionToPromise(transaction);
+    const store = transaction.objectStore("questions");
+    const request = store.index("atividade_id").openKeyCursor(IDBKeyRange.only(activityId));
+
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        store.delete(cursor.primaryKey);
+        cursor.continue();
+        return;
+      }
+
+      questions.forEach((question) => {
+        if (question.atividade_id === activityId) store.put(question);
+      });
+    };
+    request.onerror = () => {
+      transaction.abort();
+    };
+
+    await completed;
+  } finally {
+    database.close();
+  }
+};
+
 export const getCachedQuestions = async (activityId: number) => {
   const database = await openDatabase();
   const transaction = database.transaction("questions", "readonly");
