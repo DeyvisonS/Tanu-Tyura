@@ -2,7 +2,7 @@
 
 **Plataforma web de apoio à aprendizagem da língua Kambeba (Omágua).**
 
-[![Validar aplicação](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml)
+[![Validar aplicação](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml/badge.svg?branch=feature%2Fprogresso-modulos)](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml)
 
 ## Sobre o projeto
 
@@ -19,7 +19,8 @@ A proposta busca contribuir para a valorização e a aprendizagem da língua, re
 - Atividades de múltipla escolha em três níveis: Fácil, Médio e Avançado.
 - Correção das atividades no servidor e apresentação da pontuação confirmada.
 - Armazenamento local dos conteúdos públicos e de tentativas realizadas sem conexão.
-- Sincronização de tentativas pendentes quando a conexão e uma sessão válida estiverem disponíveis.
+- Registro do progresso individual das palavras visualizadas, com armazenamento local e sincronização quando a conexão e uma sessão válida estiverem disponíveis.
+- Cálculo da conclusão dos módulos a partir das palavras visualizadas.
 
 ## Imagens
 
@@ -90,6 +91,8 @@ Tanu-Tyura/
 │       └── validate.yml
 ├── docs/
 │   └── banco-de-dados.md
+├── tests/
+│   └── offlineProgress.test.ts
 ├── public/
 │   └── sw.js
 ├── src/
@@ -129,7 +132,7 @@ Tanu-Tyura/
 
 ## Banco de dados
 
-O banco de dados utiliza PostgreSQL por meio do Supabase. No esquema `public`, estão as tabelas `usuarios`, `modulos`, `palavras`, `atividades`, `questoes` e `resultados`. As respostas corretas ficam separadas na tabela `private.gabaritos), dentro do esquema privado.
+O banco de dados utiliza PostgreSQL por meio do Supabase. No esquema `public`, estão as tabelas `usuarios`, `modulos`, `palavras`, `atividades`, `questoes`, `resultados` e `palavras_visualizadas`. As respostas corretas ficam separadas na tabela `private.gabaritos`, dentro do esquema privado.
 
 A correção é realizada exclusivamente pela função `public.corrigir_atividade()`, que consulta os gabaritos no servidor e registra o resultado associado ao usuário autenticado. O identificador UUID da tentativa é reutilizado durante os reenvios para evitar registros duplicados.
 
@@ -140,7 +143,7 @@ Consulte a [documentação detalhada do banco de dados](docs/banco-de-dados.md).
 O funcionamento offline combina três mecanismos:
 
 - **Pré-carregamento global:** durante a inicialização online, a aplicação consulta módulos, palavras, atividades e questões e prepara automaticamente o conteúdo local.
-- **IndexedDB:** mantém os stores `modules`, `words`, `activities`, `questions` e `attempts`. O conjunto público esperado é de cinco módulos, 43 palavras, três atividades e 15 questões.
+- **IndexedDB:** mantém os stores `modules`, `words`, `activities`, `questions` e `attempts`, além dos registros locais de palavras visualizadas. O conjunto público esperado é de cinco módulos, 43 palavras, três atividades e 15 questões. O progresso individual é associado ao usuário e sincronizado com `public.palavras_visualizadas` quando há sessão válida.
 - **Service Worker:** mantém o shell e os recursos estáticos permitidos em cache para permitir a reabertura da aplicação após a preparação inicial.
 
 Quando uma atividade é finalizada sem conexão, as respostas são armazenadas localmente com um UUID e permanecem pendentes. Ao retornar a conexão, a aplicação verifica a sessão e envia as respostas à função `public.corrigir_atividade()`. A pontuação definitiva só é apresentada após a confirmação do servidor.
@@ -157,7 +160,7 @@ Quando uma atividade é finalizada sem conexão, as respostas são armazenadas l
 
 ### Pré-requisitos
 
-- Node.js 22.
+- Node.js 22 (a automação de validação utiliza Node.js 22).
 - pnpm 10.
 - Acesso ao projeto Supabase configurado para a aplicação.
 
@@ -211,6 +214,16 @@ pnpm preview
 
 As orientações de configuração e cuidados com o Supabase estão em [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
 
+### Testes automatizados
+
+Com Node.js 22, execute os testes de progresso e conteúdo offline:
+
+```bash
+node --experimental-strip-types --test tests/*.test.ts
+```
+
+A automação do GitHub Actions executa esse mesmo conjunto de testes antes do build.
+
 ## Segurança
 
 O Supabase Auth gerencia as credenciais dos usuários. As políticas RLS controlam o acesso aos dados. A função `public.corrigir_atividade()` executa a correção no servidor, consulta `private.gabaritos` e registra o resultado sem expor as respostas corretas ao front-end.
@@ -227,11 +240,9 @@ O repositório possui uma automação do GitHub Actions que instala as dependên
 
 Durante o desenvolvimento, foram relatadas as seguintes verificações:
 
-- Compilação TypeScript (`pnpm exec tsc --noEmit`) e build (`pnpm build`) concluídos com sucesso.
-- Correção das atividades testada no preview: Fácil 1/5, Médio 1/5 e Avançado 4/5, conforme os casos de teste utilizados.
-- Pré-carregamento testado em Chromium com os dados reais: cinco módulos, 43 palavras, três atividades e 15 questões.
-- Persistência dos conteúdos e das tentativas verificada em navegações separadas usando IndexedDB.
-- Registro do Service Worker observado no preview do Figma Make.
+- A automação do GitHub Actions verifica os tipos TypeScript, executa `tests/*.test.ts` e gera o build de produção.
+- Os testes automatizados atuais cobrem a integridade do catálogo de aprendizagem, a quantidade e estrutura das atividades e o cálculo de módulos concluídos a partir das palavras visualizadas.
+- Foram relatados testes manuais no preview para correção das atividades, pré-carregamento em Chromium, persistência em IndexedDB e registro do Service Worker.
 
 A validação ponta a ponta da versão sincronizada com o GitHub deve continuar, especialmente a reabertura offline após uma atualização completa e a sincronização autenticada das tentativas.
 
