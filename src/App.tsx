@@ -1925,7 +1925,7 @@ const QuestionScreen = ({
 
           if (!error) {
             loadedQuestions = (data ?? []) as ActivityQuestion[];
-            await cacheQuestions(loadedQuestions);
+            await replaceCachedQuestionsForActivity(activity.id, loadedQuestions);
           } else {
             logSupabaseError("Falha ao atualizar questões; usando cache local", error);
           }
