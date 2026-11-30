@@ -81,3 +81,22 @@ test("rejeita alternativas extras além de A, B, C e D", () => {
     false,
   );
 });
+
+test("rejeita questões duplicadas ou quantidade incorreta por atividade", () => {
+  const duplicateIds = questions.map((question, index) =>
+    index === 1 ? { ...question, id: questions[0].id } : question,
+  );
+  assert.equal(
+    summarizeOfflineContent(modules, words, activities, duplicateIds).complete,
+    false,
+  );
+  assert.equal(
+    summarizeOfflineContent(modules, words, activities, questions.slice(1)).complete,
+    false,
+  );
+});
+
+test("rejeita módulos sem palavras associadas", () => {
+  const invalidWords = words.filter((word) => word.modulo_id !== 5);
+  assert.equal(hasCompleteLearningCatalog(modules, invalidWords), false);
+});
