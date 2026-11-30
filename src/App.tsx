@@ -6,6 +6,7 @@ import { inspectOfflineContent, preloadOfflineContent } from "./lib/contentPrelo
 import {
   cacheModules,
   replaceCachedActivitiesAndQuestions,
+  replaceCachedQuestionsForActivity,
   cacheWords,
   countPendingAttempts,
   getCachedActivities,
