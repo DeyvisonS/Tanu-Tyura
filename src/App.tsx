@@ -1978,9 +1978,6 @@ const QuestionScreen = ({
 
   const submitAnswers = async () => {
     if (submitLockRef.current) return;
-    submitLockRef.current = true;
-    setIsSubmitting(true);
-    setSubmitError("");
 
     const completedAnswersByQuestion = {
       ...answers,
@@ -1993,9 +1990,12 @@ const QuestionScreen = ({
 
     if (completedAnswers.length !== questions.length) {
       setSubmitError("Confirme uma resposta para cada questão antes de finalizar.");
-      setIsSubmitting(false);
       return;
     }
+
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+    setSubmitError("");
 
     const attempt: OfflineAttempt = {
       tentativa_uuid: attemptId,
