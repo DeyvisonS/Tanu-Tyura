@@ -4,9 +4,8 @@ import { supabase } from "./lib/supabase";
 import { correctStoredAttempt } from "./lib/activitySync";
 import { inspectOfflineContent, preloadOfflineContent } from "./lib/contentPreload";
 import {
-  cacheActivities,
   cacheModules,
-  cacheQuestions,
+  replaceCachedActivitiesAndQuestions,
   cacheWords,
   countPendingAttempts,
   getCachedActivities,
@@ -1711,8 +1710,6 @@ const ActivitiesScreen = ({ onSelectActivity }: { onSelectActivity: (activity: L
             const validActivities = (data ?? []).filter(
               (activity): activity is LearningActivity => activity.nivel in levelDetails,
             );
-            await cacheActivities(validActivities);
-
             const activityIds = validActivities.map((activity) => activity.id);
             const { data: questionData, error: questionError } = await supabase
               .from("questoes")
@@ -1742,7 +1739,7 @@ const ActivitiesScreen = ({ onSelectActivity }: { onSelectActivity: (activity: L
                 );
 
               if (hasCompleteQuestionSet) {
-                await cacheQuestions(loadedQuestions);
+                await replaceCachedActivitiesAndQuestions(validActivities, loadedQuestions);
                 if (active) setPreparationMessage("As três atividades estão preparadas para uso offline.");
               } else {
                 console.error("[Tanu-Tyura] Conjunto de questões incompleto; cache anterior preservado", {
