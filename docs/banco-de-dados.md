@@ -16,7 +16,7 @@ A estrutura utiliza tabelas relacionais, chaves primárias, chaves estrangeiras,
 
 ## 3. Estrutura das tabelas
 
-O banco de dados possui seis tabelas no esquema `public` e uma tabela no esquema privado `private`, destinada ao armazenamento das respostas corretas das questões.
+O banco de dados possui tabelas no esquema `public` para perfis, conteúdos, atividades, resultados e acompanhamento do progresso, além da tabela `private.gabaritos`, destinada ao armazenamento das respostas corretas das questões.
 
 ### 3.1. usuarios
 
@@ -144,6 +144,20 @@ A separação das respostas corretas em um esquema privado busca impedir o acess
 
 A função `public.corrigir_atividade()` realiza a validação e o cálculo dos resultados no servidor. O front-end envia os identificadores das questões e as alternativas escolhidas; a função consulta os registros desta tabela privada sem conceder acesso direto ao gabarito.
 
+
+### 3.8. palavras_visualizadas
+
+Registra as palavras que cada usuário já visualizou nos módulos de aprendizagem.
+
+Principais campos:
+
+* `usuario_id`: identificador UUID do usuário, relacionado a `usuarios.id`.
+* `palavra_id`: identificador da palavra, relacionado a `palavras.id`.
+* `visualizada_em`: data e hora do registro, preenchida automaticamente com `now()`.
+
+A chave primária composta por `usuario_id` e `palavra_id` impede registros duplicados da mesma palavra para o mesmo usuário. As duas chaves estrangeiras utilizam exclusão em cascata. Um índice em `palavra_id` auxilia consultas relacionadas às palavras.
+
+A tabela possui RLS habilitado. As políticas permitem que usuários autenticados consultem e registrem somente as próprias visualizações, verificando `auth.uid() = usuario_id`. O front-end mantém registros pendentes no IndexedDB e os sincroniza com essa tabela quando existe uma sessão válida e conexão disponível.
 ## 4. Relacionamentos entre as tabelas
 
 Os principais relacionamentos definidos são:
@@ -154,6 +168,7 @@ Os principais relacionamentos definidos são:
 * Uma atividade pode estar relacionada a vários resultados de tentativas diferentes.
 * Cada perfil de usuário está associado à respectiva conta de autenticação do Supabase Auth.
 * Cada registro de gabarito está relacionado a uma questão.
+* Cada registro de palavra visualizada relaciona um usuário a uma palavra, sem permitir duplicidade para o mesmo par.
 
 Esses relacionamentos utilizam chaves primárias e estrangeiras para estabelecer as associações entre registros e preservar a integridade referencial.
 
@@ -165,7 +180,7 @@ Foi configurada uma função com um gatilho que cria automaticamente o perfil ap
 
 Também foi habilitada a segurança em nível de linha (*Row Level Security — RLS*) nas tabelas. Foram estabelecidas políticas iniciais para permitir a consulta dos conteúdos ativos e restringir o acesso aos perfis e resultados dos usuários conforme as permissões definidas.
 
-As políticas de perfil permitem consultar e atualizar o próprio registro, além de inserir o perfil correspondente ao usuário autenticado. Para `resultados`, a consulta dos próprios registros é controlada por RLS. A gravação da pontuação ocorre por meio da função `public.corrigir_atividade()` com `SECURITY DEFINER`, após validação do usuário autenticado com `auth.uid()`; por isso, a interface não faz inserção direta na tabela.
+As políticas de perfil permitem consultar e atualizar o próprio registro, além de inserir o perfil correspondente ao usuário autenticado. A tabela `palavras_visualizadas` também possui RLS, com políticas de consulta e inserção limitadas ao usuário identificado por `auth.uid()`. Para `resultados`, a consulta dos próprios registros é controlada por RLS. A gravação da pontuação ocorre por meio da função `public.corrigir_atividade()` com `SECURITY DEFINER`, após validação do usuário autenticado com `auth.uid()`; por isso, a interface não faz inserção direta na tabela.
 
 A tabela `private.gabaritos` permanece sem acesso direto concedido aos papéis públicos da aplicação. A validação das respostas é realizada pela função `public.corrigir_atividade()`, criada com `SECURITY DEFINER`, `search_path` vazio e permissão de execução concedida somente ao papel `authenticated`. A função identifica o usuário por meio de `auth.uid()`, consulta os gabaritos no esquema privado, calcula os acertos e registra o resultado. O identificador `tentativa_uuid` permite reconhecer uma tentativa já processada e evitar gravações duplicadas.
 
@@ -176,7 +191,8 @@ As credenciais e chaves secretas devem permanecer fora do código-fonte publicad
 A aplicação combina pré-carregamento global, IndexedDB e Service Worker para disponibilizar os conteúdos já obtidos em uma sessão online.
 
 * **Pré-carregamento global:** durante a inicialização online, a aplicação consulta `public.modulos`, `public.palavras`, `public.atividades` e `public.questoes`. O conjunto é validado antes de ser armazenado: cinco módulos, 43 palavras, três atividades e 15 questões, com cinco questões por atividade e alternativas A–D.
-* **IndexedDB:** o banco local `tanu-tyura-offline` (versão 2) possui os stores `modules`, `words`, `activities`, `questions` e `attempts`. Os conteúdos públicos são compartilhados; as tentativas são associadas ao identificador do usuário. O pré-carregamento não armazena gabaritos.
+* **IndexedDB:** o banco local `tanu-tyura-offline` (versão 2) possui os stores `modules`, `words`, `activities`, `questions` e `attempts`, além do armazenamento local de visualizações de palavras. Os conteúdos públicos são compartilhados; tentativas e visualizações são associadas ao identificador do usuário. O pré-carregamento não armazena gabaritos.
+* **Progresso dos módulos:** cada palavra exibida é registrada localmente para o usuário autenticado. As visualizações pendentes são enviadas por `upsert` para `public.palavras_visualizadas`, usando a chave composta `usuario_id,palavra_id`. O progresso do módulo é calculado a partir das palavras visualizadas; um módulo é considerado concluído quando todas as suas palavras cadastradas foram visualizadas.
 * **Preservação do cache:** consultas com falha ou conjuntos incompletos não substituem o conteúdo local anteriormente válido. Atualizações de conteúdo não devem apagar tentativas pendentes.
 * **Service Worker:** mantém o shell e os recursos estáticos permitidos em Cache Storage e oferece fallback para a navegação quando a rede não está disponível. Requisições ao Supabase, credenciais, respostas autenticadas e tentativas não são armazenadas no Cache Storage.
 * **Tentativas pendentes:** ao finalizar uma atividade offline, a aplicação grava no IndexedDB o UUID, o usuário, a atividade e as cinco respostas no formato `{ questao_id, resposta }`.
@@ -188,7 +204,7 @@ Como a correção acontece no servidor, a pontuação definitiva só é exibida 
 
 A estrutura do banco foi extraída do projeto remoto com o Supabase CLI, gerando uma migração SQL versionada no repositório.
 
-O arquivo `supabase/migrations/20261017001524_remote_schema.sql` registra a estrutura inicial do banco, incluindo tabelas, relacionamentos, funções, gatilhos e políticas de segurança identificados durante a extração. A migração `supabase/migrations/20261115010000_activity_correction_and_offline.sql` registra a inclusão do identificador `tentativa_uuid` e a criação da função `public.corrigir_atividade()`.
+O arquivo `supabase/migrations/20261017001524_remote_schema.sql` registra a estrutura inicial do banco, incluindo tabelas, relacionamentos, funções, gatilhos e políticas de segurança identificados durante a extração. A migração `supabase/migrations/20261115010000_activity_correction_and_offline.sql` registra a inclusão do identificador `tentativa_uuid` e a criação da função `public.corrigir_atividade()`. A migração `supabase/migrations/20261130100006_track_palavras_visualizadas.sql` documenta a tabela `public.palavras_visualizadas`, seus relacionamentos, índice e políticas RLS.
 
 O arquivo `supabase/seed.sql` contém os dados iniciais dos cinco módulos, das 43 palavras, das três atividades, das 15 questões e dos respectivos gabaritos. Os comandos de inserção foram organizados para evitar duplicação quando o arquivo for executado novamente.
 
@@ -209,7 +225,7 @@ Até o momento, foram realizadas as seguintes etapas:
 * Ajuste da pesquisa do dicionário para encontrar correspondências no início do termo em Kambeba ou da tradução em português.
 * Geração da migração SQL e versionamento da estrutura e dos dados iniciais no GitHub.
 
-Na branch `feature/atividades-supabase-offline`, a implementação atual integra as atividades ao Supabase e utiliza IndexedDB para o armazenamento local dos conteúdos públicos e das tentativas. O pré-carregamento global prepara os cinco módulos, as 43 palavras, as três atividades e as 15 questões sem exigir que o estudante abra individualmente cada seção. O Service Worker mantém o shell e os recursos permitidos em cache. A correção das atividades continua centralizada na função `public.corrigir_atividade()`, sem copiar os gabaritos para o navegador.
+Na branch `feature/progresso-modulos`, a implementação atual integra as atividades ao Supabase e utiliza IndexedDB para o armazenamento local dos conteúdos públicos e das tentativas. O pré-carregamento global prepara os cinco módulos, as 43 palavras, as três atividades e as 15 questões sem exigir que o estudante abra individualmente cada seção. O Service Worker mantém o shell e os recursos permitidos em cache. A correção das atividades continua centralizada na função `public.corrigir_atividade()`, sem copiar os gabaritos para o navegador.
 
 Foram relatados testes de compilação TypeScript e build, testes de persistência/migração do IndexedDB em Chromium, validação das quantidades de conteúdo e teste dos três níveis de atividade no preview. A mensagem de registro do Service Worker também foi observada no Console do preview do Figma Make. A validação ponta a ponta da versão exportada e sincronizada com o GitHub, incluindo reabertura após atualização completa offline e sincronização autenticada em condições reais, deve continuar antes da incorporação à branch principal.
 
