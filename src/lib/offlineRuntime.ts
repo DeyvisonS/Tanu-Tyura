@@ -1,3 +1,5 @@
+import { postServiceWorkerMessage } from "./serviceWorkerClient.ts";
+
 const waitForServiceWorkerController = (timeoutMs: number): Promise<boolean> => {
   if (!("serviceWorker" in navigator)) return Promise.resolve(false);
   if (navigator.serviceWorker.controller) return Promise.resolve(true);
@@ -30,20 +32,28 @@ const waitForServiceWorkerController = (timeoutMs: number): Promise<boolean> => 
 export const isOfflineShellReady = async (timeoutMs = 10000): Promise<boolean> => {
   if (!( "serviceWorker" in navigator)) return false;
 
-  const isLocalDevelopment = import.meta.env.DEV
-    && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-  if (isLocalDevelopment) return false;
+  if (import.meta.env?.DEV) return false;
 
   try {
-    if (navigator.serviceWorker.controller) return true;
+    if (!navigator.serviceWorker.controller) {
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), timeoutMs)),
+      ]);
+    }
+    if (!navigator.serviceWorker.controller) {
+      const controlled = await waitForServiceWorkerController(timeoutMs);
+      if (!controlled) return false;
+    }
 
-    await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), timeoutMs)),
-    ]);
-
-    if (navigator.serviceWorker.controller) return true;
-    return await waitForServiceWorkerController(timeoutMs);
+    const controller = navigator.serviceWorker.controller;
+    if (!controller) return false;
+    const reply = await postServiceWorkerMessage(
+      controller,
+      { type: "CHECK_OFFLINE_READY" },
+      timeoutMs,
+    );
+    return reply?.ready === true;
   } catch {
     return false;
   }

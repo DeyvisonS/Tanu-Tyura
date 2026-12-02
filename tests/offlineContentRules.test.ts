@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  fetchAllCountedRows,
   hasCompleteLearningCatalog,
   summarizeOfflineContent,
 } from "../src/lib/offlineContentRules.ts";
@@ -44,6 +45,97 @@ const questions = activities.flatMap((activity) =>
 test("aceita o catálogo completo validado", () => {
   assert.equal(hasCompleteLearningCatalog(modules, words), true);
   assert.equal(summarizeOfflineContent(modules, words, activities, questions).complete, true);
+});
+
+test("aceita novas palavras em módulos existentes", () => {
+  const expandedWords = [
+    ...words,
+    {
+      id: 44,
+      modulo_id: modules[0].id,
+      termo_kambeba: "Novo termo",
+      traducao_portugues: "Nova tradução",
+      audio_url: null,
+    },
+  ];
+  assert.equal(hasCompleteLearningCatalog(modules, expandedWords, { modules, words }), true);
+  assert.equal(
+    summarizeOfflineContent(modules, expandedWords, activities, questions, { modules, words }).complete,
+    true,
+  );
+});
+
+test("aceita novo módulo quando ele possui palavras", () => {
+  const expandedModules = [
+    ...modules,
+    { id: 6, nome: "Módulo 6", descricao: "Descrição", ordem: 6 },
+  ];
+  const expandedWords = [
+    ...words,
+    {
+      id: 44,
+      modulo_id: 6,
+      termo_kambeba: "Termo do módulo 6",
+      traducao_portugues: "Tradução",
+      audio_url: null,
+    },
+  ];
+  assert.equal(
+    hasCompleteLearningCatalog(expandedModules, expandedWords, { modules, words }),
+    true,
+  );
+});
+
+test("rejeita catálogos abaixo do mínimo validado", () => {
+  assert.equal(hasCompleteLearningCatalog(modules, words.slice(0, 42)), false);
+  assert.equal(hasCompleteLearningCatalog(modules.slice(0, 4), words), false);
+});
+
+test("rejeita remoção de IDs anteriormente aceitos", () => {
+  const withoutPreviousWord = words.filter((word) => word.id !== words[0].id);
+  const replacementWord = {
+    ...words[0],
+    id: 999,
+  };
+  assert.equal(
+    hasCompleteLearningCatalog(
+      modules,
+      [...withoutPreviousWord, replacementWord],
+      { modules, words },
+    ),
+    false,
+  );
+
+  const withoutPreviousModule = modules.filter((module) => module.id !== modules[0].id);
+  const replacementModule = {
+    ...modules[0],
+    id: 999,
+  };
+  const remappedWords = words.map((word) =>
+    word.modulo_id === modules[0].id ? { ...word, modulo_id: replacementModule.id } : word,
+  );
+  assert.equal(
+    hasCompleteLearningCatalog(
+      [...withoutPreviousModule, replacementModule],
+      remappedWords,
+      { modules, words },
+    ),
+    false,
+  );
+});
+
+test("preserva o vínculo histórico entre palavra e módulo", () => {
+  const transferredWords = words.map((word, index) =>
+    index === 0 ? { ...word, modulo_id: modules[1].id } : word
+  );
+  assert.equal(
+    hasCompleteLearningCatalog(modules, transferredWords, { modules, words }),
+    false,
+  );
+  assert.equal(
+    hasCompleteLearningCatalog(modules, [...words], { modules, words }),
+    true,
+  );
 });
 
 test("rejeita palavras associadas a módulos inexistentes", () => {
@@ -99,4 +191,47 @@ test("rejeita questões duplicadas ou quantidade incorreta por atividade", () =>
 test("rejeita módulos sem palavras associadas", () => {
   const invalidWords = words.filter((word) => word.modulo_id !== 5);
   assert.equal(hasCompleteLearningCatalog(modules, invalidWords), false);
+});
+
+test("carrega respostas paginadas somente quando a contagem é íntegra", async () => {
+  const pages = [
+    [{ id: 1 }, { id: 2 }],
+    [{ id: 3 }],
+  ];
+  const result = await fetchAllCountedRows("itens", async (from) => ({
+    data: pages[from === 0 ? 0 : 1],
+    count: 3,
+    error: null,
+  }));
+  assert.deepEqual(result, [{ id: 1 }, { id: 2 }, { id: 3 }]);
+});
+
+test("rejeita contagem nula, incompatível ou resposta parcial", async () => {
+  await assert.rejects(
+    fetchAllCountedRows("itens", async () => ({
+      data: [],
+      count: null,
+      error: null,
+    })),
+    /contagem.*não está disponível/i,
+  );
+
+  await assert.rejects(
+    fetchAllCountedRows("itens", async () => ({
+      data: [{ id: 1 }, { id: 2 }],
+      count: 1,
+      error: null,
+    })),
+    /mais registros/i,
+  );
+
+  let requests = 0;
+  await assert.rejects(
+    fetchAllCountedRows("itens", async () => ({
+      data: requests++ === 0 ? [{ id: 1 }, { id: 2 }] : [],
+      count: 3,
+      error: null,
+    })),
+    /interrompida/i,
+  );
 });

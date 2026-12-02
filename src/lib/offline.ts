@@ -1,3 +1,5 @@
+import { hasCompleteLearningCatalog } from "./offlineContentRules.ts";
+
 export type CachedActivity = {
   id: number;
   titulo: string;
@@ -198,14 +200,84 @@ export const getCachedQuestions = async (activityId: number) => {
   return questions.sort((first, second) => first.ordem - second.ordem);
 };
 
-export const cacheModules = async (modules: CachedModule[]) => {
-  const database = await openDatabase();
-  const transaction = database.transaction("modules", "readwrite");
-  const store = transaction.objectStore("modules");
-  modules.forEach((module) => store.put(module));
-  await transactionToPromise(transaction);
-  database.close();
+const mergeById = <T extends { id: number }>(current: T[], incoming: T[]) => {
+  const merged = new Map(current.map((item) => [item.id, item]));
+  incoming.forEach((item) => merged.set(item.id, item));
+  return [...merged.values()];
 };
+
+type CatalogUpdateResult = {
+  accepted: boolean;
+  modules: CachedModule[];
+  words: CachedWord[];
+};
+
+type CatalogCandidateFactory = (
+  current: { modules: CachedModule[]; words: CachedWord[] },
+) => { modules: CachedModule[]; words: CachedWord[] };
+
+const updateLearningCatalogTransaction = async (
+  createCandidate: CatalogCandidateFactory,
+  additionalStores: string[] = [],
+  updateAdditionalStores?: (transaction: IDBTransaction) => void,
+): Promise<CatalogUpdateResult> => {
+  const database = await openDatabase();
+  try {
+    const transaction = database.transaction(
+      ["modules", "words", ...additionalStores],
+      "readwrite",
+    );
+    const completed = transactionToPromise(transaction);
+    const moduleStore = transaction.objectStore("modules");
+    const wordStore = transaction.objectStore("words");
+    const moduleRequest = moduleStore.getAll();
+    const wordRequest = wordStore.getAll();
+    let result: CatalogUpdateResult | undefined;
+
+    const validateAndReplace = () => {
+      if (result || moduleRequest.readyState !== "done" || wordRequest.readyState !== "done") return;
+
+      const current = {
+        modules: moduleRequest.result as CachedModule[],
+        words: wordRequest.result as CachedWord[],
+      };
+      const candidate = createCandidate(current);
+      const accepted = hasCompleteLearningCatalog(
+        candidate.modules,
+        candidate.words,
+        current,
+      );
+      result = accepted
+        ? { accepted: true, ...candidate }
+        : { accepted: false, ...current };
+
+      if (!accepted) return;
+
+      moduleStore.clear();
+      wordStore.clear();
+      candidate.modules.forEach((module) => moduleStore.put(module));
+      candidate.words.forEach((word) => wordStore.put(word));
+      updateAdditionalStores?.(transaction);
+    };
+
+    moduleRequest.onsuccess = validateAndReplace;
+    wordRequest.onsuccess = validateAndReplace;
+    await completed;
+
+    if (!result) {
+      throw new Error("A atualização do catálogo offline não foi concluída.");
+    }
+    return result;
+  } finally {
+    database.close();
+  }
+};
+
+export const cacheModules = async (modules: CachedModule[]) =>
+  updateLearningCatalogTransaction((current) => ({
+    modules: mergeById(current.modules, modules),
+    words: current.words,
+  }));
 
 export const getCachedModules = async () => {
   const database = await openDatabase();
@@ -216,14 +288,11 @@ export const getCachedModules = async () => {
   return modules.sort((first, second) => first.ordem - second.ordem);
 };
 
-export const cacheWords = async (words: CachedWord[]) => {
-  const database = await openDatabase();
-  const transaction = database.transaction("words", "readwrite");
-  const store = transaction.objectStore("words");
-  words.forEach((word) => store.put(word));
-  await transactionToPromise(transaction);
-  database.close();
-};
+export const cacheWords = async (words: CachedWord[]) =>
+  updateLearningCatalogTransaction((current) => ({
+    modules: current.modules,
+    words: mergeById(current.words, words),
+  }));
 
 export const getCachedWords = async (moduleId?: number) => {
   const database = await openDatabase();
@@ -429,27 +498,18 @@ export const replaceAllOfflineContent = async (
   words: CachedWord[],
   activities: CachedActivity[],
   questions: CachedQuestion[],
-) => {
-  const database = await openDatabase();
-  try {
-    const transaction = database.transaction(
-      ["modules", "words", "activities", "questions"],
-      "readwrite",
-    );
-    const completed = transactionToPromise(transaction);
-    const replace = <T,>(store: IDBObjectStore, records: T[]) => {
-      store.clear();
-      records.forEach((record) => store.put(record));
-    };
-    replace(transaction.objectStore("modules"), modules);
-    replace(transaction.objectStore("words"), words);
-    replace(transaction.objectStore("activities"), activities);
-    replace(transaction.objectStore("questions"), questions);
-    await completed;
-  } finally {
-    database.close();
-  }
-};
+) => updateLearningCatalogTransaction(
+  () => ({ modules, words }),
+  ["activities", "questions"],
+  (transaction) => {
+    const activityStore = transaction.objectStore("activities");
+    const questionStore = transaction.objectStore("questions");
+    activityStore.clear();
+    questionStore.clear();
+    activities.forEach((activity) => activityStore.put(activity));
+    questions.forEach((question) => questionStore.put(question));
+  },
+);
 
 
 /** Atomically replaces the activity list and its questions after the full set has been validated. */
@@ -477,19 +537,4 @@ export const replaceCachedActivitiesAndQuestions = async (
 export const replaceCachedLearningContent = async (
   modules: CachedModule[],
   words: CachedWord[],
-) => {
-  const database = await openDatabase();
-  try {
-    const transaction = database.transaction(["modules", "words"], "readwrite");
-    const completed = transactionToPromise(transaction);
-    const moduleStore = transaction.objectStore("modules");
-    const wordStore = transaction.objectStore("words");
-    moduleStore.clear();
-    wordStore.clear();
-    modules.forEach((module) => moduleStore.put(module));
-    words.forEach((word) => wordStore.put(word));
-    await completed;
-  } finally {
-    database.close();
-  }
-};
+) => updateLearningCatalogTransaction(() => ({ modules, words }));

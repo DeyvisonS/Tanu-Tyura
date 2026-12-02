@@ -1,4 +1,6 @@
 {
+  "title": "Tanu-Tyura",
+  "language": "pt-BR",
   "description": "A user-friendly platform for learning the Kambeba language, offering offline access to a dictionary, educational modules, and interactive activities.",
   "robots": {
     "index": false

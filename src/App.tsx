@@ -2,12 +2,14 @@ import { createContext, useState, useEffect, useRef, useCallback, useContext } f
 import type { AuthError, Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { correctStoredAttempt } from "./lib/activitySync";
-import { inspectOfflineContent, preloadOfflineContent } from "./lib/contentPreload";
 import {
-  cacheModules,
+  fetchValidatedLearningCatalog,
+  inspectOfflineContent,
+  preloadOfflineContent,
+} from "./lib/contentPreload";
+import {
   replaceCachedActivitiesAndQuestions,
   replaceCachedQuestionsForActivity,
-  cacheWords,
   countPendingAttempts,
   getCachedActivities,
   getCachedModules,
@@ -24,7 +26,7 @@ import type { OfflineAttempt } from "./lib/offline";
 import { calculateModuleProgress } from "./lib/moduleProgress";
 import { recordWordView, syncWordProgress } from "./lib/wordProgress";
 import { isOfflineShellReady } from "./lib/offlineRuntime";
-import { hasCompleteLearningCatalog } from "./lib/offlineContentRules";
+import { loadLearningCatalogWithFallback } from "./lib/catalogFallback";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1011,28 +1013,17 @@ const HomeScreen = ({ userId, onNavigate }: { userId: string; onNavigate: (s: Sc
           const syncResult = await syncWordProgress(userId);
           if (syncResult.error) console.error("[Tanu-Tyura] Não foi possível sincronizar o progresso dos módulos", syncResult.error);
         }
-        let modules: LearningModule[] = [];
-        let words: LearningWord[] = [];
-        let fresh = false;
+        let [modules, words] = await Promise.all([getCachedModules(), getCachedWords()]);
         if (navigator.onLine) {
-          const [moduleResponse, wordResponse] = await Promise.all([
-            supabase.from("modulos").select("id, nome, descricao, ordem").eq("ativo", true).order("ordem", { ascending: true }),
-            supabase.from("palavras").select("id, modulo_id, termo_kambeba, traducao_portugues, audio_url").eq("ativo", true).order("id", { ascending: true }),
-          ]);
-          if (!moduleResponse.error && !wordResponse.error) {
-            const remoteModules = moduleResponse.data ?? [];
-            const remoteWords = wordResponse.data ?? [];
-            const catalogIsComplete = hasCompleteLearningCatalog(remoteModules, remoteWords);
-
-            if (catalogIsComplete) {
-              modules = remoteModules;
-              words = remoteWords;
-              fresh = true;
-              await replaceCachedLearningContent(modules, words);
-            }
+          try {
+            const candidate = await fetchValidatedLearningCatalog({ modules, words });
+            const update = await replaceCachedLearningContent(candidate.modules, candidate.words);
+            modules = update.modules;
+            words = update.words;
+          } catch (error) {
+            console.error("[Tanu-Tyura] Catálogo remoto rejeitado; usando cache local", error);
           }
         }
-        if (!fresh) [modules, words] = await Promise.all([getCachedModules(), getCachedWords()]);
         const viewedWordIds = await getViewedWordIds(userId);
         const progress = calculateModuleProgress(modules, words, viewedWordIds);
         if (active) setModuleProgress(progress);
@@ -1146,30 +1137,27 @@ const DictionaryScreen = () => {
       setError("");
 
       try {
-        if (navigator.onLine) {
-          const { data, error: queryError } = await supabase
-            .from("palavras")
-            .select("id, modulo_id, termo_kambeba, traducao_portugues, audio_url")
-            .eq("ativo", true)
-            .order("termo_kambeba", { ascending: true })
-            .order("id", { ascending: true });
-
-          if (!queryError) {
-            await cacheWords(data ?? []);
-            if (active) setWords(data ?? []);
-            return;
-          }
-          logSupabaseError("Falha ao atualizar dicionário; usando cache local", queryError);
+        const catalog = await loadLearningCatalogWithFallback(
+          navigator.onLine ? async (previous) => {
+            const candidate = await fetchValidatedLearningCatalog(previous);
+            return replaceCachedLearningContent(candidate.modules, candidate.words);
+          } : undefined,
+        );
+        if (catalog.refreshError) {
+          console.error("[Tanu-Tyura] Falha ao atualizar dicionário; usando cache local", catalog.refreshError);
         }
-
-        const cachedWords = (await getCachedWords()).sort((first, second) =>
+        const availableWords = [...catalog.words].sort((first, second) =>
           first.termo_kambeba.localeCompare(second.termo_kambeba, "pt-BR")
           || first.id - second.id
         );
         if (!active) return;
-        setWords(cachedWords);
-        if (cachedWords.length === 0) {
-          setError("O dicionário ainda não foi carregado neste dispositivo. Conecte-se para preparar o acesso offline.");
+        setWords(availableWords);
+        if (availableWords.length === 0) {
+          setError(
+            navigator.onLine
+              ? "Não foi possível carregar o dicionário do servidor nem do armazenamento local."
+              : "O dicionário ainda não foi carregado neste dispositivo. Conecte-se para preparar o acesso offline.",
+          );
         }
       } catch (loadError) {
         if (!active) return;
@@ -1307,26 +1295,23 @@ const ModulesScreen = ({ onSelectModule }: { onSelectModule: (module: LearningMo
       setError("");
 
       try {
-        if (navigator.onLine) {
-          const { data, error: queryError } = await supabase
-            .from("modulos")
-            .select("id, nome, descricao, ordem")
-            .eq("ativo", true)
-            .order("ordem", { ascending: true });
-
-          if (!queryError) {
-            await cacheModules(data ?? []);
-            if (active) setModules(data ?? []);
-            return;
-          }
-          logSupabaseError("Falha ao atualizar módulos; usando cache local", queryError);
+        const catalog = await loadLearningCatalogWithFallback(
+          navigator.onLine ? async (previous) => {
+            const candidate = await fetchValidatedLearningCatalog(previous);
+            return replaceCachedLearningContent(candidate.modules, candidate.words);
+          } : undefined,
+        );
+        if (catalog.refreshError) {
+          console.error("[Tanu-Tyura] Falha ao atualizar módulos; usando cache local", catalog.refreshError);
         }
-
-        const cachedModules = await getCachedModules();
         if (!active) return;
-        setModules(cachedModules);
-        if (cachedModules.length === 0) {
-          setError("Os módulos ainda não foram carregados neste dispositivo. Conecte-se para preparar o acesso offline.");
+        setModules(catalog.modules);
+        if (catalog.modules.length === 0) {
+          setError(
+            navigator.onLine
+              ? "Não foi possível carregar os módulos do servidor nem do armazenamento local."
+              : "Os módulos ainda não foram carregados neste dispositivo. Conecte-se para preparar o acesso offline.",
+          );
         }
       } catch (loadError) {
         if (!active) return;
@@ -1452,27 +1437,27 @@ const ModuleContentScreen = ({
       setIndex(0);
 
       try {
-        if (navigator.onLine) {
-          const { data, error: queryError } = await supabase
-            .from("palavras")
-            .select("id, modulo_id, termo_kambeba, traducao_portugues, audio_url")
-            .eq("modulo_id", module.id)
-            .eq("ativo", true)
-            .order("id", { ascending: true });
-
-          if (!queryError) {
-            await cacheWords(data ?? []);
-            if (active) setWords(data ?? []);
-            return;
-          }
-          logSupabaseError(`Falha ao atualizar palavras do módulo ${module.id}; usando cache local`, queryError);
+        const catalog = await loadLearningCatalogWithFallback(
+          navigator.onLine ? async (previous) => {
+            const candidate = await fetchValidatedLearningCatalog(previous);
+            return replaceCachedLearningContent(candidate.modules, candidate.words);
+          } : undefined,
+        );
+        if (catalog.refreshError) {
+          console.error(
+            `[Tanu-Tyura] Falha ao atualizar palavras do módulo ${module.id}; usando cache local`,
+            catalog.refreshError,
+          );
         }
-
-        const cachedWords = await getCachedWords(module.id);
+        const moduleWords = catalog.words.filter((word) => word.modulo_id === module.id);
         if (!active) return;
-        setWords(cachedWords);
-        if (cachedWords.length === 0) {
-          setError("O conteúdo deste módulo ainda não foi carregado neste dispositivo.");
+        setWords(moduleWords);
+        if (moduleWords.length === 0) {
+          setError(
+            navigator.onLine
+              ? "Não foi possível carregar este módulo do servidor nem do armazenamento local."
+              : "O conteúdo deste módulo ainda não foi carregado neste dispositivo.",
+          );
         }
       } catch (loadError) {
         if (!active) return;
