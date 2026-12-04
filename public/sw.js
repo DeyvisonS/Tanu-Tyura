@@ -88,6 +88,40 @@ const isCacheableResponse = (request, url, response) => {
   return isPublicAssetUrl(url);
 };
 
+// Same-origin build assets are immutable, public files. Some hosting layers
+// attach `Vary: Origin` even to these files; Cache.put(url, response) stores a
+// synthetic request without Origin, so a later browser request can miss.
+// Normalize only these known-public same-origin assets before storing them.
+const responseForCache = (request, url, response) => {
+  if (
+    response.type === "opaque"
+    || url.origin !== self.location.origin
+    || !isPublicAssetUrl(url)
+  ) return response;
+
+  const headers = new Headers(response.headers);
+  const vary = headers.get("vary");
+
+  if (vary) {
+    const remaining = vary
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value && value.toLowerCase() !== "origin");
+
+    if (remaining.length) {
+      headers.set("vary", remaining.join(", "));
+    } else {
+      headers.delete("vary");
+    }
+  }
+
+  return new Response(response.clone().body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+};
+
 const requestFor = (url, destination = "") => ({
   url: url.toString(),
   method: "GET",
@@ -136,7 +170,7 @@ const fetchAndStore = async (cache, value, destination = "") => {
   ) {
     throw new Error(`Resposta inválida para recurso público: ${url.pathname}`);
   }
-  await cache.put(url.toString(), response.clone());
+  await cache.put(url.toString(), responseForCache(request, url, response));
   return true;
 };
 
@@ -221,7 +255,7 @@ const cacheApplicationShell = async () => {
       ...shellAssetUrls(html),
       ...ESSENTIAL_ASSET_URLS,
     ])];
-    await candidate.put(APP_ROOT, shellResponse);
+    await candidate.put(APP_ROOT, responseForCache(shellRequest, new URL(APP_ROOT), shellResponse));
     await Promise.all(
       essentialUrls
         .filter((url) => url !== APP_ROOT)
@@ -346,7 +380,7 @@ self.addEventListener("fetch", (event) => {
     try {
       const response = await fetch(request);
       if (cache && isCacheableResponse(request, url, response)) {
-        await cache.put(request, response.clone());
+        await cache.put(request, responseForCache(request, url, response));
       }
       return response;
     } catch {

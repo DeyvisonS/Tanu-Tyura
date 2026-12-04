@@ -411,3 +411,43 @@ test("mantém cache adicional para assets públicos com hash", async () => {
   assert.equal(reply.ready, true);
   assert.ok(await (await harness.activeCache()).match(lazyUrl));
 });
+
+test("normaliza Vary: Origin em assets públicos same-origin para recuperação offline", async () => {
+  let online = true;
+  const harness = await createHarness(async (input) => {
+    if (!online) throw new Error("offline");
+    const url = typeof input === "string" ? input : input.url;
+    if (url.endsWith(".css")) {
+      return new Response("body { color: red; }", {
+        status: 200,
+        headers: {
+          "content-type": "text/css",
+          "vary": "Origin",
+          "access-control-allow-origin": "https://app.test",
+        },
+      });
+    }
+    return publicResponse(url);
+  });
+
+  await installAndActivate(harness);
+  const cache = await harness.activeCache();
+  const cssUrl = `${APP_ROOT}assets/index-ABCDEFGH.css`;
+  const storedCss = await cache.match(cssUrl);
+
+  assert.ok(storedCss);
+  assert.equal(storedCss.headers.get("vary"), null);
+  assert.match(await storedCss.text(), /color: red/);
+
+  online = false;
+  const response = await harness.dispatchFetch({
+    url: cssUrl,
+    method: "GET",
+    mode: "same-origin",
+    destination: "style",
+    headers: new Headers({ origin: "https://app.test" }),
+  });
+
+  assert.equal(response?.status, 200);
+  assert.match(await response!.text(), /color: red/);
+});
