@@ -4,13 +4,14 @@ import App from './App'
 import './index.css'
 import { prepareServiceWorker } from './lib/serviceWorkerBootstrap'
 
-const startApplication = () => {
+const startApplication = async () => {
   if ("serviceWorker" in navigator) {
-    void prepareServiceWorker({
+    await prepareServiceWorker({
       baseUrl: import.meta.env.BASE_URL,
       isDevelopment: import.meta.env.DEV,
     })
   }
+
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <App />
