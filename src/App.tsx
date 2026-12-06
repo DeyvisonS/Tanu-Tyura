@@ -2239,7 +2239,7 @@ const ResultScreen = ({
         <div className="flex flex-col justify-center gap-3 mb-6 text-sm sm:flex-row sm:gap-6">
           <div className="flex items-center gap-2" style={{ color: "#15803d" }}>
             <div className="w-5 h-5 rounded-full bg-green-100 flex items-center justify-center"><IconCheck /></div>
-            {correct} acertos
+            {correct} {correct === 1 ? "acerto" : "acertos"}
           </div>
           <div className="flex items-center gap-2" style={{ color: "#dc2626" }}>
             <div className="w-5 h-5 rounded-full bg-red-100 flex items-center justify-center"><IconX /></div>
@@ -2282,7 +2282,19 @@ const AuthLoadingScreen = () => (
 );
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("login");
+  const [screen, setScreen] = useState<Screen>(() => {
+    try {
+      const savedScreen = window.sessionStorage.getItem("tanu-tyura:last-screen");
+      return savedScreen === "dictionary"
+        || savedScreen === "modules"
+        || savedScreen === "activities"
+        || savedScreen === "home"
+        ? savedScreen
+        : "login";
+    } catch {
+      return "login";
+    }
+  });
   const [selectedModule, setSelectedModule] = useState<LearningModule | null>(null);
   const [selectedActivity, setSelectedActivity] = useState<LearningActivity | null>(null);
   const [activityKey, setActivityKey] = useState(0);
@@ -2302,6 +2314,22 @@ export default function App() {
   }>({ state: "idle", message: "" });
   const synchronizationRef = useRef(false);
   const preloadRef = useRef(false);
+
+  useEffect(() => {
+    if (!session) return;
+
+    const screenToRestore = screen === "question" || screen === "result" || screen === "module-content"
+      ? screen === "module-content" ? "modules" : "activities"
+      : screen;
+
+    if (screenToRestore === "home" || screenToRestore === "dictionary" || screenToRestore === "modules" || screenToRestore === "activities") {
+      try {
+        window.sessionStorage.setItem("tanu-tyura:last-screen", screenToRestore);
+      } catch {
+        // A navegação continua funcionando mesmo se o armazenamento da sessão estiver indisponível.
+      }
+    }
+  }, [screen, session]);
 
   const isAuthScreen = (value: Screen) => value === "login" || value === "register";
 
@@ -2411,6 +2439,11 @@ export default function App() {
   const refreshPendingCount = useCallback(async () => {
     if (!session?.user.id) {
       setPendingCount(0);
+    try {
+      window.sessionStorage.removeItem("tanu-tyura:last-screen");
+    } catch {
+      // O logout não depende do armazenamento da navegação.
+    }
       return;
     }
 
