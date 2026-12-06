@@ -2,7 +2,7 @@
 
 **Plataforma web de apoio à aprendizagem da língua Kambeba (Omágua).**
 
-[![Validar aplicação](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml/badge.svg?branch=feature%2Fprogresso-modulos)](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml)
+[![Validar aplicação](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml/badge.svg?branch=revisao-integracao-figma)](https://github.com/DeyvisonS/Tanu-Tyura/actions/workflows/validate.yml)
 
 ## Sobre o projeto
 
@@ -198,7 +198,13 @@ O Vite apresentará o endereço local para acessar a aplicação.
 Verificar os tipos TypeScript:
 
 ```bash
-pnpm exec tsc --noEmit
+pnpm typecheck
+```
+
+Executar os testes automatizados:
+
+```bash
+pnpm test
 ```
 
 Gerar a versão de produção:
@@ -215,15 +221,19 @@ pnpm preview
 
 As orientações de configuração e cuidados com o Supabase estão em [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
 
-### Testes automatizados
+## Testes automatizados
 
-Com Node.js 22, execute os testes de progresso e conteúdo offline:
+A automação do GitHub Actions instala as dependências, verifica os tipos TypeScript, executa os testes e gera o build de produção. O checkout utiliza Git LFS para disponibilizar corretamente os ícones PNG versionados por esse mecanismo.
 
-```bash
-node --experimental-strip-types --test tests/*.test.ts
-```
+Os testes automatizados cobrem:
 
-A automação do GitHub Actions prepara o IndexedDB simulado no Node.js, executa esse mesmo conjunto de testes e gera o build de produção.
+- Integridade do catálogo de aprendizagem, quantidade e estrutura das atividades e cálculo de módulos concluídos a partir das palavras visualizadas.
+- Persistência de tentativas e palavras visualizadas no IndexedDB.
+- Isolamento por usuário e prevenção de duplicidade por UUID.
+- Recuperação de tentativas pendentes após falha de sincronização.
+- Preservação do progresso ao atualizar o catálogo offline.
+
+Na validação local mais recente, foram concluídos com sucesso o typecheck, **48 testes automatizados** e o build de produção. Também foram realizados testes manuais no navegador confirmando a reabertura da plataforma sem conexão e a retomada da sincronização após o retorno da internet.
 
 ## Segurança
 
@@ -237,16 +247,15 @@ O desenvolvimento considera as heurísticas de usabilidade de Nielsen, as diretr
 
 ## Validações
 
-O repositório possui uma automação do GitHub Actions que instala as dependências, verifica os tipos TypeScript e gera o build de produção.
+A validação técnica local mais recente foi concluída com:
 
-Durante o desenvolvimento, foram relatadas as seguintes verificações:
+- TypeScript: sem erros.
+- Testes automatizados: 48 aprovados, nenhum com falha.
+- Build de produção: concluído.
+- Teste manual offline: reabertura da aplicação sem conexão confirmada.
+- Retorno da conexão: funcionamento e sincronização retomados após reconectar.
 
-- A automação do GitHub Actions verifica os tipos TypeScript, executa `tests/*.test.ts` e gera o build de produção. A execução mais recente na branch `feature/progresso-modulos` concluiu essas etapas com sucesso.
-- `offlineProgress.test.ts` cobre a integridade do catálogo de aprendizagem, a quantidade e estrutura das atividades e o cálculo de módulos concluídos a partir das palavras visualizadas.
-- `offlinePersistence.test.ts` cobre a persistência de tentativas e palavras visualizadas no IndexedDB, o isolamento por usuário, a prevenção de duplicidade por UUID, a recuperação de tentativas pendentes após falha de sincronização e a preservação do progresso ao atualizar o catálogo offline.
-- Foram relatados testes manuais no preview para correção das atividades, pré-carregamento em Chromium, persistência em IndexedDB e registro do Service Worker.
-
-A validação ponta a ponta da versão sincronizada com o GitHub deve continuar, especialmente a reabertura offline após uma atualização completa e a sincronização autenticada das tentativas.
+A execução do GitHub Actions deve ser conferida após o próximo push para confirmar também o checkout dos arquivos Git LFS no ambiente de CI.
 
 ## Documentação complementar
 
